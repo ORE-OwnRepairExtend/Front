@@ -1,20 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import closeIcon from "../../assets/icons/close.svg";
-import {
-  findTransferRecipient,
-  type OwnershipTransfer,
-} from "../../api/ownershipTransferDemo";
+import type { OwnershipTransferNotice } from "../../api/ownershipTransfer";
+import { getFamilyErrorMessage } from "../../api/family";
 import CommonButton from "../common/CommonButton";
 import Modal from "../common/Modal";
 
 type OwnershipTransferModalProps =
-  | { mode: "request"; onClose: () => void; onRequest: (email: string) => void }
+  | { mode: "request"; onClose: () => void; onRequest: (email: string) => Promise<void> }
   | {
       mode: "review" | "reject";
-      transfer: OwnershipTransfer;
+      transfer: OwnershipTransferNotice;
       onClose: () => void;
-      onAccept: () => void;
+      onAccept: () => Promise<void>;
       onReject: () => void;
     };
 
@@ -32,6 +30,9 @@ export default function OwnershipTransferModal(
   const [email, setEmail] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [lookupMessage, setLookupMessage] = useState("");
+  const [privacyAgreed, setPrivacyAgreed] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const emailId = useId();
@@ -60,37 +61,38 @@ export default function OwnershipTransferModal(
     );
   }
 
-  function verifyEmail() {
+  function confirmEmail() {
+    setVerifiedEmail(email.trim());
+    setLookupMessage("입력한 이메일을 확인했습니다.");
+  }
+
+  async function submit(action: () => Promise<void>, fallback: string) {
+    if (submittingRef.current) return;
+
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setLookupMessage("");
+
     try {
-      const recipient = findTransferRecipient(email);
-      setVerifiedEmail(email.trim());
-      setLookupMessage(`${recipient.name} 님을 확인했습니다.`);
+      await action();
     } catch (error) {
-      setVerifiedEmail("");
-      setLookupMessage(
-        error instanceof Error ? error.message : "아이디 확인에 실패했습니다.",
-      );
+      setLookupMessage(getFamilyErrorMessage(error, fallback));
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   }
 
   function submitRequest() {
-    if (
-      props.mode !== "request" ||
-      !verifiedEmail ||
-      verifiedEmail !== email.trim()
-    ) {
+    if (props.mode !== "request" || !verifiedEmail || verifiedEmail !== email.trim()) {
       return;
     }
 
-    try {
-      props.onRequest(verifiedEmail);
-    } catch (error) {
-      setLookupMessage(
-        error instanceof Error
-          ? error.message
-          : "소유권 이전 요청에 실패했습니다.",
-      );
-    }
+    void submit(() => props.onRequest(verifiedEmail), "소유권 이전 요청에 실패했습니다.");
+  }
+
+  function closeDialog() {
+    if (!submittingRef.current) onClose();
   }
 
   return (
@@ -99,7 +101,7 @@ export default function OwnershipTransferModal(
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        closeDialog();
       }}
       className="
         fixed inset-0 m-auto w-[min(420px,calc(100%_-_32px))] max-w-none
@@ -109,7 +111,8 @@ export default function OwnershipTransferModal(
     >
       <button
         type="button"
-        onClick={onClose}
+        onClick={closeDialog}
+        disabled={isSubmitting}
         aria-label="닫기"
         className="absolute right-[22px] top-[22px] cursor-pointer"
       >
@@ -129,10 +132,7 @@ export default function OwnershipTransferModal(
         {props.mode === "review" ? (
           <>
             <p className="-mt-[24px] mb-[24px] text-center text-body-m-16 text-gray-01">
-              <strong className="text-black">
-                {props.transfer.sender.name}
-              </strong>
-              {" 님이 소유권 이전을 요청하였습니다."}
+              {props.transfer.message}
             </p>
 
             <div className="flex flex-col gap-[20px]">
@@ -144,7 +144,7 @@ export default function OwnershipTransferModal(
                 <input
                   id={emailId}
                   className={fieldClass}
-                  value={props.transfer.sender.email}
+                  value="제공되지 않음"
                   readOnly
                 />
               </label>
@@ -163,13 +163,31 @@ export default function OwnershipTransferModal(
               </label>
             </div>
 
-            <div className="mt-auto flex gap-[10px] pb-[28px] pt-[44px]">
-              <CommonButton className={rejectClass} onClick={props.onReject}>
+            <label className="mt-[20px] flex items-start gap-[8px] text-body-m-16">
+              <input
+                type="checkbox"
+                checked={privacyAgreed}
+                disabled={isSubmitting}
+                onChange={(event) => setPrivacyAgreed(event.target.checked)}
+              />
+              <span>
+                제품 정보, 보증기간, 매뉴얼과 수리 이력이 이전됩니다.
+                OCR 원문, 채팅과 관련 사진은 제외됩니다. 개인정보 처리 안내에 동의합니다.
+              </span>
+            </label>
+            {lookupMessage && <p role="alert" className="mt-[10px] text-red-500">{lookupMessage}</p>}
+            <div className="mt-auto flex gap-[10px] pb-[28px] pt-[24px]">
+              <CommonButton className={rejectClass} onClick={props.onReject} disabled={isSubmitting}>
                 거절
               </CommonButton>
               <CommonButton
                 className={`${actionClass} flex-1`}
-                onClick={props.onAccept}
+                disabled={!privacyAgreed || isSubmitting}
+                onClick={() => {
+                  if (privacyAgreed) {
+                    void submit(props.onAccept, "소유권 이전 수락에 실패했습니다.");
+                  }
+                }}
               >
                 수락
               </CommonButton>
@@ -210,7 +228,7 @@ export default function OwnershipTransferModal(
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                verifyEmail();
+                confirmEmail();
               }}
             >
               <label
@@ -223,6 +241,8 @@ export default function OwnershipTransferModal(
                 <input
                   id={emailId}
                   type="email"
+                  required
+                  disabled={isSubmitting}
                   autoComplete="off"
                   className={`${fieldClass} min-w-0`}
                   placeholder="아이디를 입력해주세요."
@@ -235,6 +255,7 @@ export default function OwnershipTransferModal(
                 />
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   className="h-[40px] shrink-0 cursor-pointer rounded-[10px] border border-gray-02 bg-white px-[10px] text-body-m-16 text-gray-01"
                 >
                   확인
@@ -251,7 +272,7 @@ export default function OwnershipTransferModal(
 
             <CommonButton
               className={`${actionClass} w-full`}
-              disabled={!verifiedEmail}
+              disabled={!verifiedEmail || isSubmitting}
               onClick={submitRequest}
             >
               요청

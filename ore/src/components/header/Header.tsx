@@ -3,10 +3,6 @@ import { useNavigate } from "react-router-dom";
 import SearchBar from "./SearchBar";
 import NotificationButton from "./NotificationButton";
 import { api } from "../../api/api";
-import {
-  getTransferDemoUser,
-  useOwnershipTransfers,
-} from "../../api/ownershipTransferDemo";
 
 import closeIcon from "../../assets/icons/close.svg";
 
@@ -61,16 +57,11 @@ export default function Header({
       }
     };
 
-    fetchUnreadCount();
+    void fetchUnreadCount();
+    const refresh = () => void fetchUnreadCount();
+    window.addEventListener("ore:notifications-changed", refresh);
+    return () => window.removeEventListener("ore:notifications-changed", refresh);
   }, [showNotification]);
-
-  // 안 읽은 알림 여부 계산
-  const transfers = useOwnershipTransfers();
-  const currentUserId = getTransferDemoUser()?.userId;
-  const transferUnreadCount = transfers.filter(
-    (item) => item.recipientId === currentUserId && !item.isRead,
-  ).length;
-  const totalUnreadCount = unreadCount + transferUnreadCount;
 
   return (
     <header
@@ -113,8 +104,8 @@ export default function Header({
           ) : (
             showNotification && (
               <NotificationButton
-                hasUnread={totalUnreadCount > 0}
-                unreadCount={totalUnreadCount}
+                hasUnread={unreadCount > 0}
+                unreadCount={unreadCount}
                 onClick={() => navigate("/notifications")}
               />
             )

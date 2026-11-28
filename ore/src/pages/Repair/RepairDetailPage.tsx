@@ -18,7 +18,8 @@ type RepairDetailResponse = {
   content: string;
   cost: number;
   serviceCenter: string;
-  imageUrl?: string;
+  imageUrl?: string | null;
+  isEditable?: boolean;
   createdAt: string;
 };
 
@@ -50,6 +51,7 @@ type RepairUpdateResponse = {
 };
 
 type RepairDetailState = {
+  isEditable: boolean;
   repairId: string;
   repairTitle: string;
   repairDate: string;
@@ -123,7 +125,10 @@ export default function RepairDetailPage() {
           repairContent: repairData.content,
           repairCost: repairData.cost,
           repairShop: repairData.serviceCenter,
-          receiptImageUrl: repairData.imageUrl,
+          isEditable: repairData.isEditable === true,
+          receiptImageUrl: repairData.isEditable === true
+            ? repairData.imageUrl ?? undefined
+            : undefined,
         });
       } catch (error) {
         console.error("수리 이력 상세 조회 실패:", error);
@@ -196,6 +201,7 @@ export default function RepairDetailPage() {
   };
 
   const handleReceiptImageDelete = () => {
+    if (!repairDetail?.isEditable) return;
     setReceiptImageFile(null);
 
     // 기존 저장 이미지가 있을 때만 서버 이미지 삭제 플래그 true
@@ -208,7 +214,7 @@ export default function RepairDetailPage() {
   };
 
   const handleReceiptImageChange = (file: File | null) => {
-    if (!file) return;
+    if (!file || !repairDetail?.isEditable) return;
 
     setReceiptImageFile(file);
     setIsReceiptImageDeleted(false);
@@ -220,6 +226,7 @@ export default function RepairDetailPage() {
   };
 
   const handleEditStart = () => {
+    if (!repairDetail?.isEditable) return;
     setEditForm(getInitialForm(repairDetail));
     setReceiptImageFile(null);
     setIsReceiptImageDeleted(false);
@@ -234,7 +241,7 @@ export default function RepairDetailPage() {
   };
 
   const handleEditSave = async () => {
-    if (!productId || !repairId || !repairDetail) return;
+    if (!productId || !repairId || !repairDetail?.isEditable) return;
 
     try {
       const formData = new FormData();
@@ -271,6 +278,7 @@ export default function RepairDetailPage() {
       const data = response.data;
 
       setRepairDetail({
+        isEditable: repairDetail.isEditable,
         repairId: data.repairId,
         repairTitle: data.title,
         repairDate: data.date,
@@ -291,6 +299,7 @@ export default function RepairDetailPage() {
 
   // 삭제 함수
   const handleDelete = async () => {
+    if (!repairDetail?.isEditable) return;
     if (!productId || !repairId) {
       setErrorMessage("잘못된 접근입니다.");
       return;
@@ -436,35 +445,36 @@ export default function RepairDetailPage() {
                 onReceiptImageDelete={handleReceiptImageDelete}
               />
 
-              {/* 하단 버튼 */}
-              <div className="flex justify-end gap-[10px] px-[10px] py-[15px]">
-                {isEditMode ? (
-                  <>
-                    <CommonButton
-                      variant="secondary"
-                      onClick={handleEditCancel}
-                    >
-                      취소
-                    </CommonButton>
-                    <CommonButton onClick={handleEditSave}>저장</CommonButton>
-                  </>
-                ) : (
-                  <>
-                    <CommonButton variant="secondary" onClick={handleEditStart}>
-                      수정
-                    </CommonButton>
-                    <CommonButton onClick={() => setIsModalOpen(true)}>
-                      삭제
-                    </CommonButton>
-                  </>
-                )}
-              </div>
+              {repairDetail.isEditable && (
+                <div className="flex justify-end gap-[10px] px-[10px] py-[15px]">
+                  {isEditMode ? (
+                    <>
+                      <CommonButton
+                        variant="secondary"
+                        onClick={handleEditCancel}
+                      >
+                        취소
+                      </CommonButton>
+                      <CommonButton onClick={handleEditSave}>저장</CommonButton>
+                    </>
+                  ) : (
+                    <>
+                      <CommonButton variant="secondary" onClick={handleEditStart}>
+                        수정
+                      </CommonButton>
+                      <CommonButton onClick={() => setIsModalOpen(true)}>
+                        삭제
+                      </CommonButton>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
       <Modal
-        open={isModalOpen}
+        open={isModalOpen && repairDetail?.isEditable === true}
         title="해당 수리 이력을 삭제하시겠습니까?"
         onClose={() => setIsModalOpen(false)}
         onCancel={() => setIsModalOpen(false)}

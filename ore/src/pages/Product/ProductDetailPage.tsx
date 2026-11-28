@@ -48,6 +48,8 @@ type ProductOfficialManualResponse = {
 };
 
 type RepairHistoryResponse = {
+  isEditable: boolean;
+  imageUrl: string | null;
   repairId: string;
   date: string;
   title: string;

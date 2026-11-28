@@ -10,21 +10,15 @@ import FamilyAcceptModal from "../../components/my/FamilyAcceptModal";
 import OwnershipTransferModal from "../../components/transfer/OwnershipTransferModal";
 
 import {
-  getTransferDemoUser,
-  isOwnershipTransferNotification,
-  ownershipTransferDemoEnabled,
-  markOwnershipTransfersRead,
   respondToOwnershipTransfer,
-  useOwnershipTransfers,
   type OwnershipTransferDecision,
-} from "../../api/ownershipTransferDemo";
+  type OwnershipTransferNotice,
+  type OwnershipTransferStatus,
+} from "../../api/ownershipTransfer";
 
-import {
-  useNotificationStore,
-  type Notification,
-} from "../../store/notificationStore";
+import { useNotificationStore } from "../../store/notificationStore";
 import { api } from "../../api/api";
-import { readNotification, readAllNotifications } from "../../api/notification";
+import { readNotification } from "../../api/notification";
 import {
   getFamilyErrorMessage,
   respondFamilyInvitation,
@@ -59,6 +53,7 @@ type ApiNotification = {
   referenceType: string | null;
   status: ApiNotificationStatus | null;
   invitationStatus: ApiInvitationStatus | null;
+  ownershipTransferStatus?: OwnershipTransferStatus | null;
   message: string;
   isRead: boolean;
   createdAt: string;
@@ -122,7 +117,6 @@ export default function NotificationPage() {
     setNotifications,
     markAsRead,
     deleteNotifications,
-    markAllAsRead,
   } = useNotificationStore();
 
   const [invitations, setInvitations] = useState<Record<string, Invitation>>(
@@ -165,25 +159,11 @@ export default function NotificationPage() {
     returnToReview?: boolean;
   } | null>(null);
 
-  const transfers = useOwnershipTransfers();
-  const currentUserId = getTransferDemoUser()?.userId;
-  const receivedTransfers = transfers.filter(
-    (transfer) => transfer.recipientId === currentUserId,
-  );
-  const transfersById = new Map(receivedTransfers.map((item) => [item.id, item]));
-  const selectedTransfer = transferDialog ? transfersById.get(transferDialog.id) : undefined;
-  const transferNotifications: Notification[] = receivedTransfers.map((transfer) => ({
-    id: transfer.id,
-    productId: transfer.productId,
-    title: transfer.nickname || transfer.productName,
-    subtitle: transfer.nickname ? transfer.productName : undefined,
-    message: `${transfer.sender.name} 님이 소유권 이전을 요청하였습니다.`,
-    date: transfer.createdAt.split("T")[0],
-    isRead: transfer.isRead,
-    status: "imminent",
-  }));
+  const [transfersById, setTransfersById] = useState<Record<string, OwnershipTransferNotice>>({});
+  const transferResponseRef = useRef(false);
+  const selectedTransfer = transferDialog ? transfersById[transferDialog.id] : undefined;
 
-  const visibleNotifications = [...notifications, ...transferNotifications]
+  const visibleNotifications = notifications
     .filter((item) => {
       const invitation = invitations[item.id];
       return invitation?.status !== "REJECTED" && !hiddenIdsRef.current.has(item.id);
@@ -207,6 +187,7 @@ export default function NotificationPage() {
       if (requestSequence !== requestSequenceRef.current) return;
 
       const nextInvitations: Record<string, Invitation> = {};
+      const nextTransfers: Record<string, OwnershipTransferNotice> = {};
 
       const mappedNotifications = response.data
         .filter((item) => !hiddenIdsRef.current.has(item.notificationId))
@@ -228,8 +209,23 @@ export default function NotificationPage() {
             };
           }
 
+          if (item.notificationType === "OWNERSHIP_TRANSFER") {
+            nextTransfers[item.notificationId] = {
+              id: item.notificationId,
+              transferId: item.referenceType === "OWNERSHIP_TRANSFER"
+                ? item.referenceId?.trim() ?? ""
+                : "",
+              status: item.ownershipTransferStatus ?? null,
+              productName: item.productName ?? item.productNickname ?? "제품",
+              message: item.message,
+            };
+          }
+
           return {
             id: item.notificationId,
+            notificationType: item.notificationType,
+            referenceType: item.referenceType,
+            referenceId: item.referenceId,
             productId: item.productId ?? "",
             title: isFamilyInvitation
               ? "Family"
@@ -270,11 +266,11 @@ export default function NotificationPage() {
       // 전체 알림 목록 저장
       setNotifications(combinedNotifications);
       setInvitations(nextInvitations);
+      setTransfersById(nextTransfers);
 
       setSelectedIds((prev) =>
         prev.filter(
           (id) =>
-            isOwnershipTransferNotification(id) ||
             combinedNotifications.some((item) => item.id === id),
         ),
       );
@@ -302,7 +298,7 @@ export default function NotificationPage() {
   const handleRead = async (id: string) => {
     const notification = notifications.find((item) => item.id === id);
 
-    if (notification?.isRead) return;
+    if (notification?.isRead || notification?.notificationType === "OWNERSHIP_TRANSFER") return;
 
     try {
       await readNotification(id);
@@ -416,33 +412,48 @@ export default function NotificationPage() {
     try {
       setErrorMessage("");
 
-      // 1. 기존 서버 알림 전체 읽음 처리
-      await readAllNotifications();
+      // 응답 대기 중인 요청의 미읽음 상태를 유지하기 위해 개별 읽음 API를 호출합니다.
+      const { data } = await api.get<ApiNotification[]>("/notifications");
+      const unread = data.filter((item) => {
+        const isPendingFamilyInvitation =
+          item.notificationType === "FAMILY_INVITATION" &&
+          (item.invitationStatus ?? "PENDING") === "PENDING";
 
-      // 2. 리콜 알림을 메인 팝업에서 제외
-      const recallIds = notifications
-        .filter(
-          (item) => item.notificationType === "RECALL" && item.referenceId,
-        )
-        .map((item) => item.referenceId as string);
+        return (
+          !item.isRead &&
+          item.notificationType !== "OWNERSHIP_TRANSFER" &&
+          !isPendingFamilyInvitation
+        );
+      });
 
-      for (const recallId of new Set(recallIds)) {
-        const saved = hideRecallById(recallUserId, recallId);
-
-        if (!saved) {
-          setErrorMessage("일부 리콜 확인 상태를 저장하지 못했습니다.");
-          return;
+      let failed = false;
+      for (const item of unread) {
+        try {
+          await readNotification(item.notificationId);
+          markAsRead(item.notificationId);
+        } catch {
+          failed = true;
         }
       }
 
-      // 3. Zustand 읽음 상태 변경
-      markAllAsRead();
+      const recallIds = notifications
+        .filter((item) => item.notificationType === "RECALL" && item.referenceId)
+        .map((item) => item.referenceId as string);
 
-      if (transferNotifications.length > 0) {
-        markOwnershipTransfersRead(transferNotifications.map((item) => item.id));
+      for (const recallId of new Set(recallIds)) {
+        if (!hideRecallById(recallUserId, recallId)) failed = true;
       }
 
-      setNotice("모든 알림을 읽음 처리했습니다.");
+      if (!failed) {
+        notifications.filter((item) => item.isMockRecall).forEach((item) => markAsRead(item.id));
+      }
+
+      window.dispatchEvent(new Event("ore:notifications-changed"));
+      if (failed) {
+        setErrorMessage("일부 알림을 읽음 처리하지 못했습니다.");
+        return;
+      }
+      setNotice("일반 알림을 읽음 처리했습니다.");
     } catch (error) {
       setErrorMessage(
         getFamilyErrorMessage(error, "알림 전체 읽음 처리에 실패했습니다."),
@@ -497,31 +508,46 @@ export default function NotificationPage() {
   };
 
   const openTransfer = (id: string, mode: "review" | "reject") => {
+    const transfer = transfersById[id];
+    if (transferResponseRef.current || transfer?.status !== "PENDING") return;
+    if (!transfer.transferId) {
+      setErrorMessage("요청 ID가 없어 소유권 이전을 처리할 수 없습니다.");
+      return;
+    }
     setErrorMessage("");
     setNotice("");
-
-    try {
-      markOwnershipTransfersRead([id]);
-      setTransferDialog({ id, mode });
-    } catch {
-      setErrorMessage("소유권 이전 알림을 열지 못했습니다.");
-    }
+    setTransferDialog({ id, mode });
   };
 
-  const handleTransferDecision = (id: string, status: OwnershipTransferDecision) => {
+  const handleTransferDecision = async (
+    transfer: OwnershipTransferNotice,
+    decision: OwnershipTransferDecision,
+  ) => {
+    if (transferResponseRef.current || transfer.status !== "PENDING") return;
+
     try {
-      respondToOwnershipTransfer(id, status);
+      transferResponseRef.current = true;
+      const { status } = await respondToOwnershipTransfer(
+        transfer.transferId,
+        decision === "ACCEPTED"
+          ? { status: "ACCEPTED", privacyAgreed: true }
+          : { status: "REJECTED" },
+      );
+      setTransfersById((previous) => ({
+        ...previous,
+        [transfer.id]: { ...transfer, status },
+      }));
+      markAsRead(transfer.id);
+      setTransferDialog(null);
       setNotice(
         status === "ACCEPTED"
           ? "소유권 이전 요청을 수락했습니다."
           : "소유권 이전 요청을 거절했습니다.",
       );
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "소유권 이전 요청을 처리하지 못했습니다.",
-      );
+      window.dispatchEvent(new Event("ore:notifications-changed"));
+      await fetchNotifications();
     } finally {
-      setTransferDialog(null);
+      transferResponseRef.current = false;
     }
   };
 
@@ -538,7 +564,7 @@ export default function NotificationPage() {
   return (
     <MainLayout>
       <div className="flex h-full flex-col gap-[20px]">
-        <Header title="Alarm" showNotification={ownershipTransferDemoEnabled} />
+        <Header title="Alarm" />
 
         {notice && (
           <p role="status" className="px-[20px] text-body-r-12 text-primary-01">
@@ -581,7 +607,7 @@ export default function NotificationPage() {
             ) : (
               visibleNotifications.map((item) => {
                 const invitation = invitations[item.id];
-                const transfer = transfersById.get(item.id);
+                const transfer = transfersById[item.id];
                 const processedStatus = invitation?.status;
                 const isSelected = selectedIds.includes(item.id);
 
@@ -626,7 +652,7 @@ export default function NotificationPage() {
                                   ? recall.userName
                                   : `${recall.productName}(${recall.productDescription})`;
                               })()
-                            : transfer?.sender.name
+                            : undefined
                         }
                         status={
                           invitation || transfer || item.isFamilyRecall
@@ -721,7 +747,7 @@ export default function NotificationPage() {
                           </>
                         )}
 
-                        {transfer && transfer.status !== "PENDING" && (
+                        {transfer && (transfer.status === "ACCEPTED" || transfer.status === "REJECTED") && (
                           <span className="text-body-sb-12 text-primary-01">
                             {transfer.status === "ACCEPTED" ? "수락 완료" : "거절 완료"}
                           </span>
@@ -819,14 +845,15 @@ export default function NotificationPage() {
             key={selectedTransfer.id}
             mode={transferDialog.mode}
             transfer={selectedTransfer}
-            onClose={() =>
+            onClose={() => {
+              if (transferResponseRef.current) return;
               setTransferDialog(
                 transferDialog.returnToReview
                   ? { id: selectedTransfer.id, mode: "review" }
                   : null,
-              )
-            }
-            onAccept={() => handleTransferDecision(selectedTransfer.id, "ACCEPTED")}
+              );
+            }}
+            onAccept={() => handleTransferDecision(selectedTransfer, "ACCEPTED")}
             onReject={() => {
               if (transferDialog.mode === "review") {
                 setTransferDialog({
@@ -835,7 +862,10 @@ export default function NotificationPage() {
                   returnToReview: true,
                 });
               } else {
-                handleTransferDecision(selectedTransfer.id, "REJECTED");
+                void handleTransferDecision(selectedTransfer, "REJECTED").catch((error: unknown) => {
+                  setTransferDialog(null);
+                  setErrorMessage(getFamilyErrorMessage(error, "소유권 이전 거절에 실패했습니다."));
+                });
               }
             }}
           />

@@ -10,12 +10,7 @@ import SaleCardModal from "./SaleCardModal";
 import { createMockSaleCardData } from "../../mocks/saleCardMock";
 import Modal from "../common/Modal";
 import OwnershipTransferModal from "../transfer/OwnershipTransferModal";
-import {
-  getTransferDemoUser,
-  ownershipTransferDemoEnabled,
-  requestOwnershipTransfer,
-  useOwnershipTransfers,
-} from "../../api/ownershipTransferDemo";
+import { requestOwnershipTransfer } from "../../api/ownershipTransfer";
 
 type MaintenanceCategory = {
   id: string;
@@ -104,14 +99,7 @@ export default function ProductDetailContent({
 }: ProductDetailContentProps) {
   const [isSaleCardOpen, setIsSaleCardOpen] = useState(false);
   const [transferProductId, setTransferProductId] = useState<string | null>(null);
-  const transfers = useOwnershipTransfers();
-  const currentUser = getTransferDemoUser();
-  const outgoingTransfer = transfers.find(
-    (transfer) =>
-      transfer.productId === productId &&
-      transfer.sender.userId === currentUser?.userId &&
-      transfer.status !== "REJECTED",
-  );
+  const [transferNotice, setTransferNotice] = useState<{ productId: string; message: string } | null>(null);
 
   const [isMaintenanceEditing, setIsMaintenanceEditing] = useState(false);
 
@@ -152,14 +140,15 @@ export default function ProductDetailContent({
         onFavoriteClick={readOnly ? undefined : onFavoriteClick}
         onSaleCardClick={() => setIsSaleCardOpen(true)}
         onTransferClick={
-          !readOnly && ownershipTransferDemoEnabled
+          !readOnly
             ? () => setTransferProductId(productId)
             : undefined
         }
-        transferStatus={
-          outgoingTransfer?.status === "REJECTED" ? undefined : outgoingTransfer?.status
-        }
       />
+
+      {transferNotice?.productId === productId && (
+        <p role="status" className="text-body-m-16 text-primary-01">{transferNotice.message}</p>
+      )}
 
       <ProductDetailInfo
         productId={productId}
@@ -223,8 +212,9 @@ export default function ProductDetailContent({
         <OwnershipTransferModal
           mode="request"
           onClose={() => setTransferProductId(null)}
-          onRequest={(email) => {
-            requestOwnershipTransfer({ productId, productName, nickname }, email);
+          onRequest={async (email) => {
+            await requestOwnershipTransfer(productId, email);
+            setTransferNotice({ productId, message: "소유권 이전을 요청했습니다." });
             setTransferProductId(null);
           }}
         />
