@@ -16,9 +16,7 @@ import {
   type OwnershipTransferStatus,
 } from "../../api/ownershipTransfer";
 
-import {
-  useNotificationStore,
-} from "../../store/notificationStore";
+import { useNotificationStore } from "../../store/notificationStore";
 import { api } from "../../api/api";
 import { readNotification } from "../../api/notification";
 import {
@@ -414,12 +412,19 @@ export default function NotificationPage() {
     try {
       setErrorMessage("");
 
-      // 일괄 API는 처리 대기 중인 이전 알림까지 읽음 처리하므로
-      // 서버 목록에서 이전 알림을 제외한 뒤 개별 읽음 API를 호출합니다.
+      // 응답 대기 중인 요청의 미읽음 상태를 유지하기 위해 개별 읽음 API를 호출합니다.
       const { data } = await api.get<ApiNotification[]>("/notifications");
-      const unread = data.filter((item) =>
-        !item.isRead && item.notificationType !== "OWNERSHIP_TRANSFER"
-      );
+      const unread = data.filter((item) => {
+        const isPendingFamilyInvitation =
+          item.notificationType === "FAMILY_INVITATION" &&
+          (item.invitationStatus ?? "PENDING") === "PENDING";
+
+        return (
+          !item.isRead &&
+          item.notificationType !== "OWNERSHIP_TRANSFER" &&
+          !isPendingFamilyInvitation
+        );
+      });
 
       let failed = false;
       for (const item of unread) {
