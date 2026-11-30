@@ -1,3 +1,4 @@
+// 리콜 팝업 UI 데이터
 export type RecallInfo = {
   recallId: string;
   productId: string;
@@ -8,30 +9,22 @@ export type RecallInfo = {
   productImageUrl: string | null;
 
   // 리콜 정보
-  title: string;
   images: string[];
   riskDescription: string[];
   actionDescription: string[];
-
-  // 상세 정보
   detailUrl: string;
 
-  // 가족 제품 리콜 여부
-  isFamilyRecall?: boolean;
-
   // 제품 소유자 정보
-  userName?: string;
-  userNickname?: string;
-
-  // 알림 생성 날짜
-  createdAt?: string;
+  isFamilyRecall: boolean;
+  userName: string;
+  userNickname: string | null;
 };
 
 // 리콜 대상 제품의 소유자 정보
 export type RecallOwner = {
   userId: string;
   name: string;
-  nickname: string;
+  nickname: string | null;
   isMe: boolean;
 };
 
@@ -48,7 +41,7 @@ export type RecallDetailResponse = {
   productNickname: string;
   modelName: string;
 
-  // TODO: 백엔드 응답 필드 추가 확인
+  // TODO: 백엔드 응답 추가 확인
   productImageUrl?: string | null;
 
   owner: RecallOwner;
@@ -60,7 +53,7 @@ export type RecallDetailResponse = {
   recallDetailUrl: string;
 };
 
-// 리콜 알림 목록 조회에 필요한 응답 정보
+// 알림 목록 조회 응답
 export type RecallNotificationResponse = {
   notificationId: string;
   productId: string | null;
@@ -76,7 +69,7 @@ export type RecallNotificationResponse = {
   createdAt: string;
 };
 
-// 상세 조회에 필요한 리콜 알림 식별 정보
+// 리콜 알림 식별 정보
 export type RecallNotification = {
   notificationId: string;
   productId: string;

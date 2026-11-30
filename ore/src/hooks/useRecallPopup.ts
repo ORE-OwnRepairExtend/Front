@@ -112,6 +112,8 @@ export function useRecallPopup() {
     try {
       await readNotification(currentNotification.notificationId);
 
+      window.dispatchEvent(new Event("ore:notifications-changed"));
+
       showNextRecall();
     } catch (error) {
       console.error("리콜 알림 읽음 처리 실패:", error);

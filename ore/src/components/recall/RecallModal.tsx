@@ -7,8 +7,6 @@ import type { RecallInfo } from "../../types/recall";
 type RecallModalProps = {
   open: boolean;
   recall: RecallInfo | null;
-  userName?: string;
-  usersubName?: string;
   onClose: () => void;
   onHide: () => void;
   isHiding?: boolean;
@@ -17,8 +15,6 @@ type RecallModalProps = {
 export default function RecallModal({
   open,
   recall,
-  userName,
-  usersubName,
   onClose,
   onHide,
   isHiding = false,
@@ -37,13 +33,9 @@ export default function RecallModal({
 
   if (!open || !recall) return null;
 
-  // API 응답의 소유자 정보를 우선 사용
+  const ownerName = recall.userName;
 
-  const ownerName = recall.userName || userName || "고객";
-  const isFamilyRecall = recall.isFamilyRecall ?? false;
-  const ownerNickname = isFamilyRecall
-    ? recall.userNickname || usersubName
-    : "나";
+  const ownerNickname = recall.isFamilyRecall ? recall.userNickname : "나";
 
   const handleDetailClick = () => {
     try {

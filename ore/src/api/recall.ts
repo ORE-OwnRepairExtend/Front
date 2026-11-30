@@ -1,17 +1,10 @@
 import type {
   RecallDetailResponse,
-  RecallInfo,
   RecallNotification,
   RecallNotificationResponse,
 } from "../types/recall";
-import { mockRecalls } from "../mocks/recallMock";
-import { api } from "./api";
 
-// 기존 Mock 리콜 목록 조회
-// TODO: 알림 페이지 API 연동 완료 후 제거
-export const getRecalls = async (): Promise<RecallInfo[]> => {
-  return mockRecalls;
-};
+import { api } from "./api";
 
 // 읽지 않은 리콜 알림 목록 조회
 export const getUnreadRecallNotifications = async (): Promise<
