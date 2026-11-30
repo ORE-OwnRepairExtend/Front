@@ -11,6 +11,7 @@ type RecallModalProps = {
   usersubName?: string;
   onClose: () => void;
   onHide: () => void;
+  isHiding?: boolean;
 };
 
 export default function RecallModal({
@@ -20,6 +21,7 @@ export default function RecallModal({
   usersubName,
   onClose,
   onHide,
+  isHiding = false,
 }: RecallModalProps) {
   // 팝업이 열려 있는 동안 배경 스크롤 방지
   useEffect(() => {
@@ -34,6 +36,14 @@ export default function RecallModal({
   }, [open]);
 
   if (!open || !recall) return null;
+
+  // API 응답의 소유자 정보를 우선 사용
+
+  const ownerName = recall.userName || userName || "고객";
+  const isFamilyRecall = recall.isFamilyRecall ?? false;
+  const ownerNickname = isFamilyRecall
+    ? recall.userNickname || usersubName
+    : "나";
 
   const handleDetailClick = () => {
     try {
@@ -94,6 +104,7 @@ export default function RecallModal({
               absolute right-[20px]
               items-center justify-center
               cursor-pointer
+              disabled={isHiding}
             "
           >
             <img src={closeIcon} alt="닫기" width={24} height={24} />
@@ -103,14 +114,14 @@ export default function RecallModal({
         {/* 본문 */}
         <div className="flex-1 overflow-y-auto px-[50px] py-[20px]">
           {/* 안내 문구 */}
+
+          {/* 안내 문구 */}
           <p className="mb-[20px] text-center text-body-sb-20 text-black">
             <span className="text-title-b-20 text-primary-01">
-              {userName ? `${userName}님` : "고객님"}
+              {ownerName}
+              {ownerNickname ? `(${ownerNickname})` : ""}
             </span>
-            <span className="text-title-b-20 text-primary-01">
-              ({usersubName ? `${usersubName}님` : "별명"})
-            </span>
-            의 제품에 대한 새로운 리콜 안내가 있습니다.
+            님의 제품에 대한 새로운 리콜 안내가 있습니다.
           </p>
 
           {/* 대상 제품 */}
@@ -193,7 +204,6 @@ export default function RecallModal({
         </div>
 
         {/* 하단 버튼 */}
-        {/* 하단 버튼 */}
         <div
           className="
     flex shrink-0 flex-col gap-[8px]
@@ -212,12 +222,14 @@ export default function RecallModal({
           {/* 다시 보지 않기 */}
           <CommonButton
             variant="secondary"
-            onClick={onHide}
+            onClick={() => {
+              if (!isHiding) onHide();
+            }}
             className="
-      !h-[44px] w-full
-      !bg-transparent !text-gray-01
-      hover:!text-primary-01
-    "
+    !h-[44px] w-full
+    !bg-transparent !text-gray-01
+    hover:!text-primary-01
+  "
           >
             다시 보지 않기
           </CommonButton>
