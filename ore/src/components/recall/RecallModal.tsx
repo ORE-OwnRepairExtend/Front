@@ -112,7 +112,7 @@ export default function RecallModal({
             <span className="text-title-b-20 text-primary-01">
               {ownerName}
               {ownerNickname ? `(${ownerNickname})` : ""}
-            </span>
+            </span>{" "}
             님의 제품에 대한 새로운 리콜 안내가 있습니다.
           </p>
 
