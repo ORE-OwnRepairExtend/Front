@@ -55,9 +55,7 @@ type ApiNotification = {
   isRead: boolean;
   createdAt: string;
 
-  // 리콜 알림 관련 추가 응답
-  // TODO: 백엔드 응답 필드명 확정 후 확인
-  isFamilyRecall?: boolean;
+  isFamilyRecall?: boolean | null;
   ownerName?: string | null;
 };
 
@@ -212,6 +210,14 @@ export default function NotificationPage() {
 
           const isFamilyRecall = isRecall && item.isFamilyRecall === true;
 
+          const message = isRecall
+            ? isFamilyRecall
+              ? item.ownerName
+                ? `${item.ownerName} 님의 제품에 대한 새로운 리콜 안내가 있습니다.`
+                : item.message
+              : `${item.productNickname}(${item.productName}) 제품에 대한 새로운 리콜 안내가 있습니다.`
+            : item.message;
+
           // 리콜 메시지에서 강조할 문구
           const emphasizedText = isRecall
             ? isFamilyRecall
@@ -269,7 +275,7 @@ export default function NotificationPage() {
             subtitle:
               isFamilyInvitation || isRecall ? "" : (item.productName ?? ""),
 
-            message: item.message,
+            message,
             date: item.createdAt.split("T")[0],
             isRead: item.isRead,
 
