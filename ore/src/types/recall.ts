@@ -18,6 +18,7 @@ export type RecallInfo = {
   isFamilyRecall: boolean;
   userName: string;
   userNickname: string | null;
+  ownerUserId: string;
 };
 
 // 리콜 대상 제품의 소유자 정보

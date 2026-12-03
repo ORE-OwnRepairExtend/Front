@@ -3,6 +3,7 @@ import ProductCard from "../common/ProductCard";
 import CommonButton from "../common/CommonButton";
 import closeIcon from "../../assets/icons/close.svg";
 import type { RecallInfo } from "../../types/recall";
+import { useNavigate } from "react-router-dom";
 
 type RecallModalProps = {
   open: boolean;
@@ -19,6 +20,8 @@ export default function RecallModal({
   onHide,
   isHiding = false,
 }: RecallModalProps) {
+  const navigate = useNavigate();
+
   // 팝업이 열려 있는 동안 배경 스크롤 방지
   useEffect(() => {
     if (!open) return;
@@ -36,6 +39,23 @@ export default function RecallModal({
   const ownerName = recall.userName;
 
   const ownerNickname = recall.isFamilyRecall ? recall.userNickname : "나";
+
+  const handleProductClick = () => {
+    if (!recall.productId || isHiding) return;
+
+    if (recall.isFamilyRecall && !recall.ownerUserId) {
+      console.error("가족 구성원 ID가 없습니다.");
+      return;
+    }
+
+    onClose();
+
+    if (recall.isFamilyRecall) {
+      navigate(`/family/${recall.ownerUserId}/products/${recall.productId}`);
+    } else {
+      navigate(`/products/${recall.productId}`);
+    }
+  };
 
   const handleDetailClick = () => {
     try {
@@ -92,12 +112,13 @@ export default function RecallModal({
             type="button"
             onClick={onClose}
             aria-label="리콜 안내 닫기"
+            disabled={isHiding}
             className="
-              absolute right-[20px]
-              items-center justify-center
-              cursor-pointer
-              disabled={isHiding}
-            "
+    absolute right-[20px]
+    items-center justify-center
+    cursor-pointer
+    disabled:cursor-not-allowed
+  "
           >
             <img src={closeIcon} alt="닫기" width={24} height={24} />
           </button>
@@ -120,13 +141,26 @@ export default function RecallModal({
           <section className="mb-[15px]">
             <h3 className="mb-[5px] text-body-m-16 text-gray-01">대상 제품</h3>
 
-            <ProductCard
-              imageSrc={recall.productImageUrl}
-              name={recall.productName}
-              description={recall.productDescription}
-              showAction={false}
-              imageSize={100}
-            />
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleProductClick}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  handleProductClick();
+                }
+              }}
+              className="cursor-pointer"
+            >
+              <ProductCard
+                imageSrc={recall.productImageUrl}
+                name={recall.productName}
+                description={recall.productDescription}
+                showAction={false}
+                imageSize={100}
+              />
+            </div>
           </section>
 
           {/* 관련 사진 */}
