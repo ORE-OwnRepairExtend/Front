@@ -33,5 +33,6 @@ export const mapRecallDetailToInfo = (
     isFamilyRecall: !response.owner.isMe,
     userName: response.owner.name,
     userNickname: response.owner.nickname,
+    ownerUserId: response.owner.userId,
   };
 };
