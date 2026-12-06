@@ -68,6 +68,7 @@ export default function SaleSummaryCard({
           {/* 제품명 */}
           <div>
             <p className="mt-[5px] text-body-sb-16">{data.productName}</p>
+            <p className="text-body-r-12 text-gray-01">{data.category}</p>
           </div>
 
           {/* 점수 */}

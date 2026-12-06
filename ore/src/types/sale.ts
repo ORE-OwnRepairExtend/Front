@@ -2,6 +2,7 @@ export type SaleCardWarrantyStatus = "ACTIVE" | "EXPIRED" | "UNKNOWN";
 
 export type SaleCardData = {
   productName: string;
+  category: string;
   sellerName: string;
 
   score: number;
