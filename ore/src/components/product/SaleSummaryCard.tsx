@@ -108,7 +108,60 @@ export default function SaleSummaryCard({
           </div>
         </>
       ) : (
-        <div className="flex-1" />
+        <div className="flex flex-1 flex-col gap-[15px] py-[20px]">
+          {/* AI 점수 산정 기준 */}
+          <div className="flex flex-col gap-[8px] text-center">
+            <p className="text-title-b-24 text-primary-02">AI 점수 산정 기준</p>
+
+            <p className="text-body-r-14">
+              제품 관리 이력을 기반으로
+              <br />
+              0~100점의 종합 점수를 산정합니다.
+            </p>
+          </div>
+
+          {/* 주요 분석 항목 */}
+          <div className="flex flex-col gap-[8px] border-t border-dashed border-gray-01 pt-[12px]">
+            <p className="text-body-sb-16 text-primary-02">주요 분석 항목</p>
+
+            <div className="flex flex-col gap-[4px] text-body-r-14">
+              {[
+                "제품 사용 기간",
+                "보증 상태",
+                "수리 이력",
+                "리콜 이력",
+                "소유권 이전 이력",
+              ].map((item) => (
+                <div key={item} className="flex items-center gap-[8px]">
+                  <span className="text-primary-02">✓</span>
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 분석 원칙 */}
+          <div className="flex flex-col gap-[8px] border-t border-dashed border-gray-01 pt-[12px]">
+            <p className="text-body-sb-16 text-primary-02">분석 원칙</p>
+
+            <p className="text-body-r-14 leading-[1.6]">
+              제공된 정보만을 기반으로 분석하며, 확인되지 않은 정보는 추측하지
+              않습니다. 리콜 이력이나 소유권 이전 이력만으로 제품의 위험성 또는
+              품질 저하를 단정하지 않습니다.
+            </p>
+          </div>
+
+          {/* 이용 안내 */}
+          <div className="flex flex-col gap-[5px] rounded-[10px] bg-primary-01/10 p-[12px]">
+            <p className="text-body-sb-14 text-primary-02">이용 안내</p>
+
+            <p className="text-body-r-12 leading-[1.6] text-gray-01">
+              AI 분석 결과는 제품 관리 이력을 기반으로 제공되는 참고 정보이며,
+              실제 품질, 안전성, 거래 가격 및 거래 가능 여부를 보증하지
+              않습니다.
+            </p>
+          </div>
+        </div>
       )}
 
       {/* 하단 */}
