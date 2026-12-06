@@ -7,8 +7,10 @@ import ProductDetailCard from "./ProductDetailCard";
 import ProductDetailInfo from "./ProductDetailInfo";
 import type { MaintenanceHistoryItem } from "../../utils/maintenanceDate";
 import SaleCardModal from "./SaleCardModal";
-import { createMockSaleCardData } from "../../mocks/saleCardMock";
 import Modal from "../common/Modal";
+import axios from "axios";
+import { createSaleCard } from "../../api/sale";
+import type { SaleCardData } from "../../types/sale";
 
 type MaintenanceCategory = {
   id: string;
@@ -97,6 +99,12 @@ export default function ProductDetailContent({
 }: ProductDetailContentProps) {
   const [isSaleCardOpen, setIsSaleCardOpen] = useState(false);
 
+  const [saleCardData, setSaleCardData] = useState<SaleCardData | null>(null);
+
+  const [isSaleCardLoading, setIsSaleCardLoading] = useState(false);
+
+  const [saleCardError, setSaleCardError] = useState<string | null>(null);
+
   const [isMaintenanceEditing, setIsMaintenanceEditing] = useState(false);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -108,10 +116,51 @@ export default function ProductDetailContent({
     warrantyEndDate !== undefined &&
     remainingDays !== undefined;
 
-  const mockSaleCardData = createMockSaleCardData({
-    productName,
-    purchaseDate,
-  });
+  const handleSaleCardClick = async () => {
+    // 가족 제품 및 중복 요청 방지
+    if (readOnly || isSaleCardLoading) return;
+
+    // 모달 열기 및 기존 상태 초기화
+    setIsSaleCardOpen(true);
+    setIsSaleCardLoading(true);
+    setSaleCardData(null);
+    setSaleCardError(null);
+
+    try {
+      const data = await createSaleCard(productId);
+
+      setSaleCardData(data);
+    } catch (error) {
+      console.error("판매 카드 생성 실패:", error);
+
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+
+        switch (status) {
+          case 401:
+            setSaleCardError("인증 정보가 유효하지 않습니다.");
+            break;
+
+          case 403:
+            setSaleCardError("제품 소유자만 판매 카드를 생성할 수 있습니다.");
+            break;
+
+          case 500:
+            setSaleCardError("판매 카드 생성 중 오류가 발생했습니다.");
+            break;
+
+          default:
+            setSaleCardError(
+              "판매 카드를 생성하지 못했습니다. 다시 시도해 주세요.",
+            );
+        }
+      } else {
+        setSaleCardError("판매 카드 생성 중 오류가 발생했습니다.");
+      }
+    } finally {
+      setIsSaleCardLoading(false);
+    }
+  };
 
   return (
     <div
@@ -134,7 +183,7 @@ export default function ProductDetailContent({
         showFavorite={!readOnly}
         showSaleActions={!readOnly}
         onFavoriteClick={readOnly ? undefined : onFavoriteClick}
-        onSaleCardClick={() => setIsSaleCardOpen(true)}
+        onSaleCardClick={handleSaleCardClick}
       />
 
       <ProductDetailInfo
@@ -199,7 +248,10 @@ export default function ProductDetailContent({
         <SaleCardModal
           open={isSaleCardOpen}
           onClose={() => setIsSaleCardOpen(false)}
-          data={mockSaleCardData}
+          data={saleCardData}
+          isLoading={isSaleCardLoading}
+          error={saleCardError}
+          onRetry={handleSaleCardClick}
         />
       )}
     </div>

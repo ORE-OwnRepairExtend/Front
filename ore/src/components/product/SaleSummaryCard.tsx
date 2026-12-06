@@ -1,4 +1,4 @@
-import type { SaleCardData } from "../../types/sale";
+import type { SaleCardData, SaleCardWarrantyStatus } from "../../types/sale";
 
 import logoIcon from "../../assets/logo_icon.svg";
 import logoName from "../../assets/logo_ore.svg";
@@ -8,11 +8,43 @@ type SaleSummaryCardProps = {
   side?: "front" | "back";
 };
 
+// 보증 상태 표시 문구
+const warrantyStatusText: Record<SaleCardWarrantyStatus, string> = {
+  ACTIVE: "유효",
+  EXPIRED: "만료",
+  UNKNOWN: "미등록",
+};
+
+// 날짜 표시 형식 변환
+function formatDate(date: string | null): string {
+  if (!date) return "정보 없음";
+
+  return date.slice(0, 10).replace(/-/g, ".");
+}
+
 export default function SaleSummaryCard({
   data,
   side = "front",
 }: SaleSummaryCardProps) {
   const isFront = side === "front";
+
+  const productInfos = [
+    ["구매일", formatDate(data.purchaseDate)],
+    [
+      "사용 기간",
+      data.usageDays !== null ? `${data.usageDays}일` : "정보 없음",
+    ],
+    [
+      "보증 만료일",
+      data.warrantyEndDate
+        ? `${formatDate(data.warrantyEndDate)} 까지`
+        : "정보 없음",
+    ],
+    ["보증 상태", warrantyStatusText[data.warrantyStatus]],
+    ["수리", `${data.repairCount}회`],
+    ["리콜", data.hasRecall ? "Y" : "N"],
+    ["소유권 이전", data.hasOwnershipTransfer ? "Y" : "N"],
+  ];
 
   return (
     <div
@@ -33,9 +65,9 @@ export default function SaleSummaryCard({
 
       {isFront ? (
         <>
+          {/* 제품명 */}
           <div>
-            <p className="mt-[5px] text-body-sb-16">{data.modelName}</p>
-            <p className="text-body-r-12">{data.category}</p>
+            <p className="mt-[5px] text-body-sb-16">{data.productName}</p>
           </div>
 
           {/* 점수 */}
@@ -47,13 +79,7 @@ export default function SaleSummaryCard({
 
           {/* 제품 정보 */}
           <div className="flex flex-col">
-            {[
-              ["구매일", data.purchaseDate],
-              ["보증 기간", `${data.warrantyPeriod} 까지`],
-              ["수리", `${data.repairCount} 회`],
-              ["리콜", data.recallStatus],
-              ["소유권 이전", data.transferStatus],
-            ].map(([label, value]) => (
+            {productInfos.map(([label, value]) => (
               <div
                 key={label}
                 className="
@@ -63,6 +89,7 @@ export default function SaleSummaryCard({
                 "
               >
                 <span className="text-body-r-16 text-gray-01">{label}</span>
+
                 <span className="text-body-m-16">{value}</span>
               </div>
             ))}
@@ -71,12 +98,13 @@ export default function SaleSummaryCard({
           {/* AI 요약 */}
           <div
             className="
-                  border-t border-dashed border-gray-01
-                  py-[3px]
-                "
+              border-t border-dashed border-gray-01
+              py-[3px]
+            "
           >
             <p className="text-body-r-16 text-gray-01">AI 분석</p>
-            <p className="mt-[5px] text-body-m-16">{data.aiSummary}</p>
+
+            <p className="mt-[5px] text-body-m-16">{data.analysis}</p>
           </div>
         </>
       ) : (
@@ -85,8 +113,8 @@ export default function SaleSummaryCard({
 
       {/* 하단 */}
       <div className="mt-auto flex justify-between text-body-r-16">
-        <span>판매자 : {data.ownerName}</span>
-        <span>{data.issuedAt}</span>
+        <span>판매자 : {data.sellerName}</span>
+        <span>{formatDate(data.generatedAt)}</span>
       </div>
     </div>
   );
