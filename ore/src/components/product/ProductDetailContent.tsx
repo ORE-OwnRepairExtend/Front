@@ -8,6 +8,8 @@ import ProductDetailInfo from "./ProductDetailInfo";
 import type { MaintenanceHistoryItem } from "../../utils/maintenanceDate";
 import SaleCardModal from "./SaleCardModal";
 import Modal from "../common/Modal";
+import OwnershipTransferModal from "../transfer/OwnershipTransferModal";
+import { requestOwnershipTransfer } from "../../api/ownershipTransfer";
 import axios from "axios";
 import { createSaleCard } from "../../api/sale";
 import type { SaleCardData } from "../../types/sale";
@@ -98,6 +100,13 @@ export default function ProductDetailContent({
   onFavoriteClick,
 }: ProductDetailContentProps) {
   const [isSaleCardOpen, setIsSaleCardOpen] = useState(false);
+  const [transferProductId, setTransferProductId] = useState<string | null>(
+    null,
+  );
+  const [transferNotice, setTransferNotice] = useState<{
+    productId: string;
+    message: string;
+  } | null>(null);
 
   const [saleCardData, setSaleCardData] = useState<SaleCardData | null>(null);
 
@@ -184,7 +193,16 @@ export default function ProductDetailContent({
         showSaleActions={!readOnly}
         onFavoriteClick={readOnly ? undefined : onFavoriteClick}
         onSaleCardClick={handleSaleCardClick}
+        onTransferClick={
+          !readOnly ? () => setTransferProductId(productId) : undefined
+        }
       />
+
+      {transferNotice?.productId === productId && (
+        <p role="status" className="text-body-m-16 text-primary-01">
+          {transferNotice.message}
+        </p>
+      )}
 
       <ProductDetailInfo
         productId={productId}
@@ -241,6 +259,21 @@ export default function ProductDetailContent({
           }}
           cancelText="취소"
           confirmText="삭제"
+        />
+      )}
+
+      {!readOnly && transferProductId === productId && (
+        <OwnershipTransferModal
+          mode="request"
+          onClose={() => setTransferProductId(null)}
+          onRequest={async (email) => {
+            await requestOwnershipTransfer(productId, email);
+            setTransferNotice({
+              productId,
+              message: "소유권 이전을 요청했습니다.",
+            });
+            setTransferProductId(null);
+          }}
         />
       )}
 

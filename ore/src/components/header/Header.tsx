@@ -57,11 +57,11 @@ export default function Header({
       }
     };
 
-    fetchUnreadCount();
+    void fetchUnreadCount();
+    const refresh = () => void fetchUnreadCount();
+    window.addEventListener("ore:notifications-changed", refresh);
+    return () => window.removeEventListener("ore:notifications-changed", refresh);
   }, [showNotification]);
-
-  // 안 읽은 알림 여부 계산
-  const hasUnread = unreadCount > 0;
 
   return (
     <header
@@ -104,7 +104,7 @@ export default function Header({
           ) : (
             showNotification && (
               <NotificationButton
-                hasUnread={hasUnread}
+                hasUnread={unreadCount > 0}
                 unreadCount={unreadCount}
                 onClick={() => navigate("/notifications")}
               />

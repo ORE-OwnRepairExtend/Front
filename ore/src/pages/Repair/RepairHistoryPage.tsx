@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/api";
 
 type RepairHistory = {
+  isEditable: boolean;
+  imageUrl: string | null;
   repairId: string;
   date: string;
   title: string;

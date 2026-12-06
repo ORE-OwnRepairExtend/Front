@@ -33,6 +33,7 @@ export default function LoginPage() {
       localStorage.setItem("accessToken", accessToken);
       localStorage.setItem("user", JSON.stringify(user));
 
+
       navigate("/main");
     } catch (error) {
       console.error("로그인 오류:", error);

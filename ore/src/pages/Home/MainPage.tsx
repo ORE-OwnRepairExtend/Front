@@ -83,14 +83,13 @@ export default function MainPage() {
   const navigate = useNavigate();
 
   // TODO: 실제 로그인 사용자 ID 연결
-  const recallUserId = "mock-user";
-
   const {
     currentRecall,
     isOpen: isRecallOpen,
+    isHiding: isRecallHiding,
     closeRecall,
     hideRecall,
-  } = useRecallPopup(recallUserId);
+  } = useRecallPopup();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -498,6 +497,7 @@ export default function MainPage() {
         recall={currentRecall}
         onClose={closeRecall}
         onHide={hideRecall}
+        isHiding={isRecallHiding}
       />
     </MainLayout>
   );

@@ -7,10 +7,18 @@ import Header from "../../components/header/Header";
 import CommonButton from "../../components/common/CommonButton";
 import Modal from "../../components/common/Modal";
 import FamilyAcceptModal from "../../components/my/FamilyAcceptModal";
+import OwnershipTransferModal from "../../components/transfer/OwnershipTransferModal";
+
+import {
+  respondToOwnershipTransfer,
+  type OwnershipTransferDecision,
+  type OwnershipTransferNotice,
+  type OwnershipTransferStatus,
+} from "../../api/ownershipTransfer";
 
 import { useNotificationStore } from "../../store/notificationStore";
 import { api } from "../../api/api";
-import { readNotification, readAllNotifications } from "../../api/notification";
+import { readNotification } from "../../api/notification";
 import {
   getFamilyErrorMessage,
   respondFamilyInvitation,
@@ -19,14 +27,8 @@ import {
 
 import RecallModal from "../../components/recall/RecallModal";
 import type { RecallInfo } from "../../types/recall";
-import { getRecalls } from "../../api/recall";
-
-import {
-  createMockRecallNotifications,
-  isMockRecallNotification,
-} from "../../utils/recallNotification";
-
-import { hideRecallById } from "../../utils/recallStorage";
+import { getRecallDetail } from "../../api/recall";
+import { mapRecallDetailToInfo } from "../../utils/recallMapper";
 
 import checkedIcon from "../../assets/checked.svg";
 import uncheckedIcon from "../../assets/unchecked.svg";
@@ -40,14 +42,21 @@ type ApiNotification = {
   productName: string | null;
   productNickname: string | null;
   reminderId: string | null;
+
   notificationType: string;
   referenceId: string | null;
   referenceType: string | null;
+
   status: ApiNotificationStatus | null;
   invitationStatus: ApiInvitationStatus | null;
+  ownershipTransferStatus?: OwnershipTransferStatus | null;
+
   message: string;
   isRead: boolean;
   createdAt: string;
+
+  isFamilyRecall?: boolean | null;
+  ownerName?: string | null;
 };
 
 type Invitation = {
@@ -103,25 +112,28 @@ function readHiddenNotificationIds(storageKey: string | null): string[] {
 export default function NotificationPage() {
   const navigate = useNavigate();
 
-  const {
-    notifications,
-    setNotifications,
-    markAsRead,
-    deleteNotifications,
-    markAllAsRead,
-  } = useNotificationStore();
+  const { notifications, setNotifications, markAsRead, deleteNotifications } =
+    useNotificationStore();
 
   const [invitations, setInvitations] = useState<Record<string, Invitation>>(
     {},
   );
 
-  // TODO: 로그인 사용자 ID로 교체
-  // MainPage의 recallUserId와 동일해야 함
-  const recallUserId = "mock-user";
+  // 선택된 리콜 알림 및 상세 정보
+  const [selectedRecall, setSelectedRecall] = useState<{
+    notificationId: string;
+    recall: RecallInfo;
+  } | null>(null);
 
-  // 리콜 데이터 및 선택된 리콜
-  const [recallList, setRecallList] = useState<RecallInfo[]>([]);
-  const [selectedRecall, setSelectedRecall] = useState<RecallInfo | null>(null);
+  // 리콜 상세 조회 및 읽음 처리 상태
+  const [isRecallHiding, setIsRecallHiding] = useState(false);
+
+  // 중복 API 요청 방지
+  const recallLoadingRef = useRef(false);
+  const recallHidingRef = useRef(false);
+
+  // 상세 조회 응답 순서 관리
+  const recallRequestSequenceRef = useRef(0);
 
   const [selectedInvitation, setSelectedInvitation] =
     useState<Invitation | null>(null);
@@ -145,10 +157,28 @@ export default function NotificationPage() {
     new Set(readHiddenNotificationIds(storageKeyRef.current)),
   );
 
-  const visibleNotifications = notifications.filter((item) => {
-    const invitation = invitations[item.id];
-    return invitation?.status !== "REJECTED";
-  });
+  const [transferDialog, setTransferDialog] = useState<{
+    id: string;
+    mode: "review" | "reject";
+    returnToReview?: boolean;
+  } | null>(null);
+
+  const [transfersById, setTransfersById] = useState<
+    Record<string, OwnershipTransferNotice>
+  >({});
+  const transferResponseRef = useRef(false);
+  const selectedTransfer = transferDialog
+    ? transfersById[transferDialog.id]
+    : undefined;
+
+  const visibleNotifications = notifications
+    .filter((item) => {
+      const invitation = invitations[item.id];
+      return (
+        invitation?.status !== "REJECTED" && !hiddenIdsRef.current.has(item.id)
+      );
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   const selectedVisibleIds = visibleNotifications
     .filter((item) => selectedIds.includes(item.id))
@@ -167,6 +197,7 @@ export default function NotificationPage() {
       if (requestSequence !== requestSequenceRef.current) return;
 
       const nextInvitations: Record<string, Invitation> = {};
+      const nextTransfers: Record<string, OwnershipTransferNotice> = {};
 
       const mappedNotifications = response.data
         .filter((item) => !hiddenIdsRef.current.has(item.notificationId))
@@ -175,11 +206,33 @@ export default function NotificationPage() {
             item.notificationType === "FAMILY_INVITATION" &&
             item.referenceType === "FAMILY_INVITATION";
 
+          const isRecall = item.notificationType === "RECALL";
+
+          const isFamilyRecall = isRecall && item.isFamilyRecall === true;
+
+          const message = isRecall
+            ? isFamilyRecall
+              ? item.ownerName
+                ? `${item.ownerName} 님의 제품에 대한 새로운 리콜 안내가 있습니다.`
+                : item.message
+              : `${item.productNickname}(${item.productName}) 제품에 대한 새로운 리콜 안내가 있습니다.`
+            : item.message;
+
+          // 리콜 메시지에서 강조할 문구
+          const emphasizedText = isRecall
+            ? isFamilyRecall
+              ? (item.ownerName ?? undefined)
+              : item.productNickname && item.productName
+                ? `${item.productNickname}(${item.productName})`
+                : (item.productNickname ?? item.productName ?? undefined)
+            : undefined;
+
           const invitationId =
             isFamilyInvitation && typeof item.referenceId === "string"
               ? item.referenceId.trim()
               : "";
 
+          // 가족 초대 알림
           if (invitationId) {
             nextInvitations[item.notificationId] = {
               notificationId: item.notificationId,
@@ -188,53 +241,63 @@ export default function NotificationPage() {
             };
           }
 
+          // 소유권 이전 알림
+          if (item.notificationType === "OWNERSHIP_TRANSFER") {
+            nextTransfers[item.notificationId] = {
+              id: item.notificationId,
+              transferId:
+                item.referenceType === "OWNERSHIP_TRANSFER"
+                  ? (item.referenceId?.trim() ?? "")
+                  : "",
+              status: item.ownershipTransferStatus ?? null,
+              productName: item.productName ?? item.productNickname ?? "제품",
+              message: item.message,
+            };
+          }
+
+          // 서버 알림 데이터를 Store 데이터로 변환
           return {
             id: item.notificationId,
+
+            notificationType: item.notificationType,
+            referenceType: item.referenceType,
+            referenceId: item.referenceId,
+
             productId: item.productId ?? "",
-            title: isFamilyInvitation
-              ? "Family"
-              : item.productNickname || item.productName || "알림",
-            subtitle: isFamilyInvitation ? "" : (item.productName ?? ""),
-            message: item.message,
+
+            title:
+              isFamilyInvitation || isFamilyRecall
+                ? "Family"
+                : isRecall
+                  ? "Recall"
+                  : item.productNickname || item.productName || "알림",
+
+            subtitle:
+              isFamilyInvitation || isRecall ? "" : (item.productName ?? ""),
+
+            message,
             date: item.createdAt.split("T")[0],
             isRead: item.isRead,
+
             status: item.status
               ? (statusMap[item.status] ?? "imminent")
               : "imminent",
+
+            isFamilyRecall,
+            emphasizedText,
           };
         });
 
-      // Mock 리콜 정보 조회
-      const recalls = await getRecalls();
-
-      if (requestSequence !== requestSequenceRef.current) return;
-
-      // Mock 리콜 알림 생성
-      const mockRecallNotifications = createMockRecallNotifications(
-        recalls,
-        recallUserId,
-      );
-
-      // 기존 알림과 Mock 리콜 알림 병합
-      const combinedNotifications = [
-        ...mappedNotifications,
-        ...mockRecallNotifications,
-      ].filter((item) => !hiddenIdsRef.current.has(item.id));
-
       // 날짜 기준 최신순 정렬
-      combinedNotifications.sort((a, b) => b.date.localeCompare(a.date));
+      mappedNotifications.sort((a, b) => b.date.localeCompare(a.date));
 
-      // 리콜 데이터 저장
-      setRecallList(recalls);
-
-      // 전체 알림 목록 저장
-      setNotifications(combinedNotifications);
+      // 서버 알림 목록 저장
+      setNotifications(mappedNotifications);
       setInvitations(nextInvitations);
+      setTransfersById(nextTransfers);
 
       setSelectedIds((prev) =>
-        prev.filter((id) =>
-          combinedNotifications.some((item) => item.id === id),
-        ),
+        prev.filter((id) => mappedNotifications.some((item) => item.id === id)),
       );
     } catch (error) {
       if (requestSequence !== requestSequenceRef.current) return;
@@ -247,20 +310,27 @@ export default function NotificationPage() {
         setIsLoading(false);
       }
     }
-  }, [setNotifications, recallUserId]);
+  }, [setNotifications]);
 
   useEffect(() => {
     void fetchNotifications();
 
     return () => {
       requestSequenceRef.current += 1;
+      recallRequestSequenceRef.current += 1;
     };
   }, [fetchNotifications]);
 
   const handleRead = async (id: string) => {
     const notification = notifications.find((item) => item.id === id);
 
-    if (notification?.isRead) return;
+    if (
+      notification?.isRead ||
+      notification?.notificationType === "OWNERSHIP_TRANSFER" ||
+      notification?.notificationType === "RECALL"
+    ) {
+      return;
+    }
 
     try {
       await readNotification(id);
@@ -272,56 +342,106 @@ export default function NotificationPage() {
     }
   };
 
+  // 리콜 알림 클릭: 상세 정보만 조회
   const handleRecallClick = async (
     notificationId: string,
+    productId: string,
     recallId: string,
   ) => {
-    const recall = recallList.find((item) => item.recallId === recallId);
-
-    if (!recall) {
-      setErrorMessage("리콜 정보를 찾을 수 없습니다.");
+    if (recallLoadingRef.current || recallHidingRef.current) {
       return;
     }
+
+    if (!productId || !recallId) {
+      setErrorMessage("리콜 상세 조회에 필요한 정보가 없습니다.");
+      return;
+    }
+
+    const requestSequence = ++recallRequestSequenceRef.current;
+
+    try {
+      recallLoadingRef.current = true;
+      setErrorMessage("");
+      setNotice("");
+
+      const response = await getRecallDetail(productId, recallId);
+
+      if (requestSequence !== recallRequestSequenceRef.current) {
+        return;
+      }
+
+      const recall = mapRecallDetailToInfo(response);
+
+      setSelectedRecall({
+        notificationId,
+        recall,
+      });
+    } catch (error) {
+      if (requestSequence !== recallRequestSequenceRef.current) {
+        return;
+      }
+
+      setErrorMessage(
+        getFamilyErrorMessage(error, "리콜 상세 정보를 불러오지 못했습니다."),
+      );
+    } finally {
+      if (requestSequence === recallRequestSequenceRef.current) {
+        recallLoadingRef.current = false;
+      }
+    }
+  };
+
+  // X 버튼: 읽음 처리 없이 모달 닫기
+  const handleCloseRecall = () => {
+    if (recallHidingRef.current) return;
+
+    setSelectedRecall(null);
+  };
+
+  // 다시 보지 않기: 알림 읽음 처리
+  const handleHideRecall = async () => {
+    if (!selectedRecall || recallHidingRef.current) {
+      return;
+    }
+
+    const notificationId = selectedRecall.notificationId;
 
     const notification = notifications.find(
       (item) => item.id === notificationId,
     );
 
-    // 이미 읽은 알림이라도 팝업은 다시 열 수 있음
-    if (!notification?.isRead) {
-      // 실제 서버 알림인 경우 기존 API 사용
-      if (!isMockRecallNotification(notificationId)) {
-        try {
-          await readNotification(notificationId);
-        } catch (error) {
-          setErrorMessage(
-            getFamilyErrorMessage(error, "리콜 알림 읽음 처리에 실패했습니다."),
-          );
-          return;
-        }
-      }
-
-      // 메인 팝업 다시 보지 않기 처리
-      const saved = hideRecallById(recallUserId, recallId);
-
-      if (!saved) {
-        setErrorMessage("리콜 확인 상태를 저장하지 못했습니다.");
-        return;
-      }
-
-      markAsRead(notificationId);
-    } else {
-      // 기존 읽음 알림도 메인 팝업에서 제외
-      const saved = hideRecallById(recallUserId, recallId);
-
-      if (!saved) {
-        setErrorMessage("리콜 확인 상태를 저장하지 못했습니다.");
-        return;
-      }
+    // 이미 읽은 알림이면 추가 API 요청 없이 닫기
+    if (notification?.isRead) {
+      setSelectedRecall(null);
+      return;
     }
 
-    // 알림 페이지 위에 기존 리콜 팝업 표시
-    setSelectedRecall(recall);
+    try {
+      recallHidingRef.current = true;
+      setIsRecallHiding(true);
+      setErrorMessage("");
+
+      await readNotification(notificationId);
+
+      // Store의 읽음 상태 변경
+      markAsRead(notificationId);
+
+      // 모달 닫기
+      setSelectedRecall(null);
+
+      // 헤더 등 다른 영역의 알림 상태 갱신
+      window.dispatchEvent(new Event("ore:notifications-changed"));
+    } catch (error) {
+      const message = getFamilyErrorMessage(
+        error,
+        "리콜 알림 읽음 처리에 실패했습니다.",
+      );
+
+      alert(message);
+    } finally {
+      recallHidingRef.current = false;
+      setIsRecallHiding(false);
+    }
   };
 
   const toggleSelect = (id: string) => {
@@ -374,29 +494,40 @@ export default function NotificationPage() {
     try {
       setErrorMessage("");
 
-      // 1. 기존 서버 알림 전체 읽음 처리
-      await readAllNotifications();
+      const { data } = await api.get<ApiNotification[]>("/notifications");
 
-      // 2. 리콜 알림을 메인 팝업에서 제외
-      const recallIds = notifications
-        .filter(
-          (item) => item.notificationType === "RECALL" && item.referenceId,
-        )
-        .map((item) => item.referenceId as string);
+      const unread = data.filter((item) => {
+        const isPendingFamilyInvitation =
+          item.notificationType === "FAMILY_INVITATION" &&
+          (item.invitationStatus ?? "PENDING") === "PENDING";
 
-      for (const recallId of new Set(recallIds)) {
-        const saved = hideRecallById(recallUserId, recallId);
+        return (
+          !item.isRead &&
+          item.notificationType !== "OWNERSHIP_TRANSFER" &&
+          item.notificationType !== "RECALL" &&
+          !isPendingFamilyInvitation
+        );
+      });
 
-        if (!saved) {
-          setErrorMessage("일부 리콜 확인 상태를 저장하지 못했습니다.");
-          return;
+      let failed = false;
+
+      for (const item of unread) {
+        try {
+          await readNotification(item.notificationId);
+          markAsRead(item.notificationId);
+        } catch {
+          failed = true;
         }
       }
 
-      // 3. Zustand 읽음 상태 변경
-      markAllAsRead();
+      window.dispatchEvent(new Event("ore:notifications-changed"));
 
-      setNotice("모든 알림을 읽음 처리했습니다.");
+      if (failed) {
+        setErrorMessage("일부 알림을 읽음 처리하지 못했습니다.");
+        return;
+      }
+
+      setNotice("일반 알림을 읽음 처리했습니다.");
     } catch (error) {
       setErrorMessage(
         getFamilyErrorMessage(error, "알림 전체 읽음 처리에 실패했습니다."),
@@ -450,6 +581,50 @@ export default function NotificationPage() {
     }
   };
 
+  const openTransfer = (id: string, mode: "review" | "reject") => {
+    const transfer = transfersById[id];
+    if (transferResponseRef.current || transfer?.status !== "PENDING") return;
+    if (!transfer.transferId) {
+      setErrorMessage("요청 ID가 없어 소유권 이전을 처리할 수 없습니다.");
+      return;
+    }
+    setErrorMessage("");
+    setNotice("");
+    setTransferDialog({ id, mode });
+  };
+
+  const handleTransferDecision = async (
+    transfer: OwnershipTransferNotice,
+    decision: OwnershipTransferDecision,
+  ) => {
+    if (transferResponseRef.current || transfer.status !== "PENDING") return;
+
+    try {
+      transferResponseRef.current = true;
+      const { status } = await respondToOwnershipTransfer(
+        transfer.transferId,
+        decision === "ACCEPTED"
+          ? { status: "ACCEPTED", privacyAgreed: true }
+          : { status: "REJECTED" },
+      );
+      setTransfersById((previous) => ({
+        ...previous,
+        [transfer.id]: { ...transfer, status },
+      }));
+      markAsRead(transfer.id);
+      setTransferDialog(null);
+      setNotice(
+        status === "ACCEPTED"
+          ? "소유권 이전 요청을 수락했습니다."
+          : "소유권 이전 요청을 거절했습니다.",
+      );
+      window.dispatchEvent(new Event("ore:notifications-changed"));
+      await fetchNotifications();
+    } finally {
+      transferResponseRef.current = false;
+    }
+  };
+
   const handleReject = async (invitation: Invitation) => {
     try {
       await handleRespondInvitation(invitation, "REJECTED");
@@ -463,7 +638,7 @@ export default function NotificationPage() {
   return (
     <MainLayout>
       <div className="flex h-full flex-col gap-[20px]">
-        <Header title="Alarm" showNotification={false} />
+        <Header title="Alarm" />
 
         {notice && (
           <p role="status" className="px-[20px] text-body-r-12 text-primary-01">
@@ -506,6 +681,7 @@ export default function NotificationPage() {
             ) : (
               visibleNotifications.map((item) => {
                 const invitation = invitations[item.id];
+                const transfer = transfersById[item.id];
                 const processedStatus = invitation?.status;
                 const isSelected = selectedIds.includes(item.id);
 
@@ -536,24 +712,9 @@ export default function NotificationPage() {
                         message={item.message}
                         date={item.date}
                         isRead={item.isRead}
-                        emphasizedText={
-                          item.notificationType === "RECALL"
-                            ? (() => {
-                                const recall = recallList.find(
-                                  (recall) =>
-                                    recall.recallId === item.referenceId,
-                                );
-
-                                if (!recall) return undefined;
-
-                                return recall.isFamilyRecall
-                                  ? recall.userName
-                                  : `${recall.productName}(${recall.productDescription})`;
-                              })()
-                            : undefined
-                        }
+                        emphasizedText={item.emphasizedText}
                         status={
-                          invitation || item.isFamilyRecall
+                          invitation || transfer || item.isFamilyRecall
                             ? "family"
                             : item.notificationType === "RECALL"
                               ? "recall"
@@ -565,12 +726,28 @@ export default function NotificationPage() {
                             return;
                           }
 
+                          if (transfer) {
+                            if (transfer.status === "PENDING") {
+                              openTransfer(transfer.id, "review");
+                            }
+                            return;
+                          }
+
                           // 리콜 알림 클릭
-                          if (
-                            item.notificationType === "RECALL" &&
-                            item.referenceId
-                          ) {
-                            await handleRecallClick(item.id, item.referenceId);
+                          if (item.notificationType === "RECALL") {
+                            if (!item.productId || !item.referenceId) {
+                              setErrorMessage(
+                                "리콜 상세 조회에 필요한 정보가 없습니다.",
+                              );
+                              return;
+                            }
+
+                            await handleRecallClick(
+                              item.id,
+                              item.productId,
+                              item.referenceId,
+                            );
+
                             return;
                           }
 
@@ -618,6 +795,38 @@ export default function NotificationPage() {
                                 거절
                               </CommonButton>
                             </fieldset>
+                          )}
+
+                        {transfer?.status === "PENDING" && !isSelectMode && (
+                          <>
+                            <CommonButton
+                              onClick={() =>
+                                openTransfer(transfer.id, "review")
+                              }
+                              className="!h-[26px] !text-[12px]"
+                            >
+                              수락
+                            </CommonButton>
+                            <CommonButton
+                              variant="secondary"
+                              onClick={() =>
+                                openTransfer(transfer.id, "reject")
+                              }
+                              className="!h-[26px] !bg-gray-02 !text-[12px] !text-gray-01"
+                            >
+                              거절
+                            </CommonButton>
+                          </>
+                        )}
+
+                        {transfer &&
+                          (transfer.status === "ACCEPTED" ||
+                            transfer.status === "REJECTED") && (
+                            <span className="text-body-sb-12 text-primary-01">
+                              {transfer.status === "ACCEPTED"
+                                ? "수락 완료"
+                                : "거절 완료"}
+                            </span>
                           )}
 
                         {processedStatus === "ACCEPTED" && (
@@ -707,12 +916,53 @@ export default function NotificationPage() {
           />
         )}
 
+        {transferDialog && selectedTransfer?.status === "PENDING" && (
+          <OwnershipTransferModal
+            key={selectedTransfer.id}
+            mode={transferDialog.mode}
+            transfer={selectedTransfer}
+            onClose={() => {
+              if (transferResponseRef.current) return;
+              setTransferDialog(
+                transferDialog.returnToReview
+                  ? { id: selectedTransfer.id, mode: "review" }
+                  : null,
+              );
+            }}
+            onAccept={() =>
+              handleTransferDecision(selectedTransfer, "ACCEPTED")
+            }
+            onReject={() => {
+              if (transferDialog.mode === "review") {
+                setTransferDialog({
+                  id: selectedTransfer.id,
+                  mode: "reject",
+                  returnToReview: true,
+                });
+              } else {
+                void handleTransferDecision(selectedTransfer, "REJECTED").catch(
+                  (error: unknown) => {
+                    setTransferDialog(null);
+                    setErrorMessage(
+                      getFamilyErrorMessage(
+                        error,
+                        "소유권 이전 거절에 실패했습니다.",
+                      ),
+                    );
+                  },
+                );
+              }
+            }}
+          />
+        )}
+
         {/* 리콜 안내 팝업 */}
         <RecallModal
           open={selectedRecall !== null}
-          recall={selectedRecall}
-          onClose={() => setSelectedRecall(null)}
-          onHide={() => setSelectedRecall(null)}
+          recall={selectedRecall?.recall ?? null}
+          onClose={handleCloseRecall}
+          onHide={handleHideRecall}
+          isHiding={isRecallHiding}
         />
       </div>
     </MainLayout>
