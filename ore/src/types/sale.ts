@@ -1,8 +1,10 @@
+import type { ApiProductCategory } from "./category";
+
 export type SaleCardWarrantyStatus = "ACTIVE" | "EXPIRED" | "UNKNOWN";
 
 export type SaleCardData = {
   productName: string;
-  category: string;
+  category: ApiProductCategory;
   sellerName: string;
 
   score: number;

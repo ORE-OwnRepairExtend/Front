@@ -204,23 +204,23 @@ export default function SaleCardModal({
             <div
               aria-hidden="true"
               className="
-                pointer-events-none
-                fixed left-[-10000px] top-0
-              "
+    pointer-events-none
+    fixed left-[-10000px] top-0
+  "
             >
               <div
                 ref={exportRef}
                 className="
-                  flex w-max gap-[20px]
-                  bg-white p-[20px]
-                "
+      flex w-max items-stretch gap-[20px]
+      bg-white p-[20px]
+    "
               >
-                <div className="h-[520px] w-[410px] shrink-0">
-                  <SaleSummaryCard data={data} side="front" />
+                <div className="flex min-h-[520px] w-[410px] shrink-0">
+                  <SaleSummaryCard data={data} side="front" isExport />
                 </div>
 
-                <div className="h-[520px] w-[410px] shrink-0">
-                  <SaleSummaryCard data={data} side="back" />
+                <div className="flex min-h-[520px] w-[410px] shrink-0">
+                  <SaleSummaryCard data={data} side="back" isExport />
                 </div>
               </div>
             </div>
