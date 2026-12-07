@@ -1,16 +1,24 @@
+import type { ApiProductCategory } from "./category";
+
+export type SaleCardWarrantyStatus = "ACTIVE" | "EXPIRED" | "UNKNOWN";
+
 export type SaleCardData = {
   productName: string;
-  modelName: string;
-  category: string;
+  category: ApiProductCategory;
+  sellerName: string;
+
   score: number;
 
-  purchaseDate: string;
-  warrantyPeriod: string;
-  repairCount: number;
-  recallStatus: string;
-  transferStatus: string;
-  aiSummary: string;
+  purchaseDate: string | null;
+  usageDays: number | null;
 
-  ownerName: string;
-  issuedAt: string;
+  warrantyEndDate: string | null;
+  warrantyStatus: SaleCardWarrantyStatus;
+
+  repairCount: number;
+  hasRecall: boolean;
+  hasOwnershipTransfer: boolean;
+
+  analysis: string;
+  generatedAt: string;
 };

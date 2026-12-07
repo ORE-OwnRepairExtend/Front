@@ -11,13 +11,19 @@ import CommonButton from "../common/CommonButton";
 type SaleCardModalProps = {
   open: boolean;
   onClose: () => void;
-  data: SaleCardData;
+  data: SaleCardData | null;
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
 };
 
 export default function SaleCardModal({
   open,
   onClose,
   data,
+  isLoading,
+  error,
+  onRetry,
 }: SaleCardModalProps) {
   const [flipped, setFlipped] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
@@ -31,7 +37,7 @@ export default function SaleCardModal({
   };
 
   const handleSave = async () => {
-    if (!exportRef.current || isSaving) return;
+    if (!exportRef.current || isSaving || !data) return;
 
     try {
       setIsSaving(true);
@@ -43,6 +49,7 @@ export default function SaleCardModal({
       });
 
       const link = document.createElement("a");
+
       link.download = `ORE_판매요약카드_${data.productName}.png`;
       link.href = dataUrl;
       link.click();
@@ -66,7 +73,9 @@ export default function SaleCardModal({
       <div
         className="
           relative flex w-[517px]
+          max-h-[95vh]
           flex-col items-center
+          overflow-y-auto
           rounded-[16px]
           bg-secondary-01
           px-[50px] py-[50px]
@@ -90,65 +99,133 @@ export default function SaleCardModal({
           판매 요약 카드
         </h2>
 
-        {/* 회전 카드 */}
-        <div
-          className="cursor-pointer"
-          style={{ perspective: "1000px" }}
-          onClick={() => setFlipped((prev) => !prev)}
-        >
+        {/* 로딩 상태 */}
+        {isLoading ? (
+          <div
+            role="status"
+            className="
+              flex h-[520px] w-[410px]
+              flex-col items-center justify-center
+              gap-[20px]
+            "
+          >
+            <div
+              className="
+                h-[40px] w-[40px]
+                animate-spin rounded-full
+                border-[4px]
+                border-primary-01
+                border-t-transparent
+              "
+            />
+
+            <p className="text-body-sb-16 text-primary-01">
+              판매 카드를 생성하고 있습니다.
+            </p>
+
+            <p className="text-body-r-16 text-gray-01">
+              AI가 제품 관리 이력을 분석하고 있습니다.
+            </p>
+          </div>
+        ) : error ? (
+          /* 오류 상태 */
           <div
             className="
-              relative h-[520px] w-[410px]
-              transition-transform duration-700
+              flex h-[520px] w-[410px]
+              flex-col items-center justify-center
+              gap-[20px]
             "
-            style={{
-              transformStyle: "preserve-3d",
-              transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
-            }}
           >
-            {/* 앞면 */}
-            <div
-              className="absolute inset-0"
-              style={{
-                backfaceVisibility: "hidden",
-              }}
+            <p
+              role="alert"
+              className="
+                text-center
+                text-body-m-16
+                text-gray-01
+              "
             >
-              <SaleSummaryCard data={data} side="front" />
+              {error}
+            </p>
+
+            <CommonButton onClick={onRetry}>다시 시도하기</CommonButton>
+          </div>
+        ) : data ? (
+          /* 판매 카드 생성 완료 */
+          <>
+            {/* 회전 카드 */}
+            <div
+              className="cursor-pointer"
+              style={{ perspective: "1000px" }}
+              onClick={() => setFlipped((prev) => !prev)}
+            >
+              <div
+                className="
+                  relative h-[520px] w-[410px]
+                  transition-transform duration-700
+                "
+                style={{
+                  transformStyle: "preserve-3d",
+                  transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
+                }}
+              >
+                {/* 앞면 */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    backfaceVisibility: "hidden",
+                  }}
+                >
+                  <SaleSummaryCard data={data} side="front" />
+                </div>
+
+                {/* 뒷면 */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    backfaceVisibility: "hidden",
+                    transform: "rotateY(180deg)",
+                  }}
+                >
+                  <SaleSummaryCard data={data} side="back" />
+                </div>
+              </div>
             </div>
 
-            {/* 뒷면 */}
-            <div
-              className="absolute inset-0"
-              style={{
-                backfaceVisibility: "hidden",
-                transform: "rotateY(180deg)",
-              }}
-            >
-              <SaleSummaryCard data={data} side="back" />
+            {/* 이미지 저장 */}
+            <div className="mt-[15px] w-full">
+              <CommonButton className="w-full h-[48px]!" onClick={handleSave}>
+                <img src={saveIcon} alt="저장" width={24} height={24} />
+
+                {isSaving ? "저장 중..." : "이미지 저장하기"}
+              </CommonButton>
             </div>
-          </div>
-        </div>
 
-        {/* 이미지 저장 */}
-        <div className="mt-[15px] w-full ">
-          <CommonButton className="w-full h-[48px]" onClick={handleSave}>
-            <img src={saveIcon} alt="저장" width={24} height={24} />
-            이미지 저장하기
-          </CommonButton>
-        </div>
+            {/* 이미지 저장 전용 영역 */}
+            <div
+              aria-hidden="true"
+              className="
+    pointer-events-none
+    fixed left-[-10000px] top-0
+  "
+            >
+              <div
+                ref={exportRef}
+                className="
+      flex w-max items-stretch gap-[20px]
+      bg-white p-[20px]
+    "
+              >
+                <div className="flex min-h-[520px] w-[410px] shrink-0">
+                  <SaleSummaryCard data={data} side="front" isExport />
+                </div>
 
-        {/* 이미지 저장 전용 영역 */}
-        <div
-          className="
-            pointer-events-none
-            fixed left-[-10000px] top-0
-          "
-        >
-          <div ref={exportRef} className="flex gap-[20px] bg-white p-[20px]">
-            <SaleSummaryCard data={data} side="front" />
-            <SaleSummaryCard data={data} side="back" />
-          </div>
-        </div>
+                <div className="flex min-h-[520px] w-[410px] shrink-0">
+                  <SaleSummaryCard data={data} side="back" isExport />
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
